@@ -1,26 +1,85 @@
 name: Validate Discord Posts
 
 on:
-  # No paths filter: "Discord Post Checks" is a required check on main,
-  # so it has to report on every PR or non-channel PRs could never merge.
-  pull_request:
   push:
     branches: [main]
     paths:
       - "channels/**"
       - ".github/workflows/validate-posts.yml"
       - ".github/scripts/validate_posts.py"
+  # Not `pull_request`: with `pull_request_target` GitHub reads this file
+  # from `main`, so a fork cannot edit the approval guard below out of its
+  # own copy. No paths filter: "Discord Post Checks" is a required check on
+  # main, so it has to report on every PR or non-channel PRs could never merge.
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A pull request from a fork is checked only when an admin approves it.
+#
+# The checks run:
+# 1. for a push to main or a manual run;
+# 2. for a pull request from a branch of this repository (only people with
+#    write access can push a branch here);
+# 3. when somebody adds the label `ci:approved` to a pull request. Only the
+#    triage role or higher can add a label. The run checks the commit that
+#    was the head when the label was added.
+#
+# A new push to a fork's pull request is NOT checked automatically: the
+# check fails with "waiting for ci:approved". Read the new commits, then
+# remove the label and add it again. Never add the label without reading
+# the change.
+#
+# This job always runs instead of being skipped, because GitHub counts a
+# skipped required check as passing and an unapproved fork could merge.
+#
+# The validator always comes from `main`. The pull request's files are
+# fetched into ./pr as plain data and nothing from the pull request is
+# executed, so a fork cannot change what the checks do. Changes to
+# validate_posts.py take effect once merged to main.
 jobs:
   validate-posts:
     name: Discord Post Checks
     runs-on: ubuntu-latest
     steps:
+      - name: Require approval for fork pull requests
+        if: github.event_name == 'pull_request_target'
+        env:
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          APPROVED: ${{ github.event.action == 'labeled' && github.event.label.name == 'ci:approved' }}
+        run: |
+          if [ "$SAME_REPO" = "true" ] || [ "$APPROVED" = "true" ]; then
+            echo "Approved to run."
+          else
+            echo "::error::Fork pull request: waiting for an admin to add the 'ci:approved' label (remove and re-add it after new pushes)."
+            exit 1
+          fi
+
+      # Trusted copy of the repository (main for PRs, the pushed commit otherwise).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Fetch pull request files as data
+        if: github.event_name == 'pull_request_target'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags "https://github.com/${REPO}.git" "refs/pull/${PR_NUMBER}/head"
+          # Check the commit the event was for, not a newer push.
+          git worktree add --detach pr "${HEAD_SHA}"
 
       - name: Validate markdown, images, and placeholders
-        run: python3 .github/scripts/validate_posts.py
+        run: |
+          set -euo pipefail
+          target=.
+          if [ -d pr ]; then target=pr; fi
+          cd "$target"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/validate_posts.py"
