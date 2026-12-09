@@ -2,7 +2,7 @@ name: Discord PR Preview
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, closed]
+    types: [opened, synchronize, reopened, closed, labeled]
 
 permissions:
   contents: write
@@ -16,6 +16,13 @@ jobs:
   preview:
     name: Build & Publish Discord Preview
     runs-on: ubuntu-latest
+    # Same approval rule as "Discord Post Checks": runs for branches of this
+    # repository, and for a fork only when an admin adds `ci:approved` (remove
+    # and re-add it after new pushes). `closed` always runs, to clean up.
+    if: >-
+      github.event.action == 'closed'
+      || (github.event.pull_request.head.repo.full_name == github.repository && github.event.action != 'labeled')
+      || (github.event.action == 'labeled' && github.event.label.name == 'ci:approved')
     steps:
       # Always check out trusted base branch (main) so scripts never run from untrusted fork code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -27,6 +34,7 @@ jobs:
         if: github.event.action != 'closed'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
@@ -35,7 +43,7 @@ jobs:
           python3 .github/scripts/build_pr_preview.py \
             --repo . \
             --base-ref "$BASE_SHA" \
-            --head-ref FETCH_HEAD \
+            --head-ref "$HEAD_SHA" \
             --out-dir /tmp/pr-preview \
             --pr-number "$PR_NUMBER" \
             --pr-title "$PR_TITLE"
