@@ -1,26 +1,55 @@
 name: Validate Discord Posts
 
 on:
-  # No paths filter: "Discord Post Checks" is a required check on main,
-  # so it has to report on every PR or non-channel PRs could never merge.
-  pull_request:
   push:
     branches: [main]
     paths:
       - "channels/**"
       - ".github/workflows/validate-posts.yml"
       - ".github/scripts/validate_posts.py"
+  # Not `pull_request`: with `pull_request_target` GitHub reads this file
+  # from `main`, so a fork cannot edit the check out of its own copy. No paths
+  # filter: "Discord Post Checks" is a required check on main, so it has to
+  # report on every PR or non-channel PRs could never merge.
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Runs automatically on every pull request, forks included, with no label or
+# manual approval. That is safe because nothing from the pull request is
+# executed: the validator always comes from `main`, and the pull request's
+# files are fetched into ./pr as plain data. The token is read-only and is not
+# kept in the checkout. Changes to validate_posts.py take effect once merged.
 jobs:
   validate-posts:
     name: Discord Post Checks
     runs-on: ubuntu-latest
     steps:
+      # Trusted copy of the repository (main for PRs, the pushed commit otherwise).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Fetch pull request files as data
+        if: github.event_name == 'pull_request_target'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags "https://github.com/${REPO}.git" "refs/pull/${PR_NUMBER}/head"
+          # Check the commit the event was for, not a newer push.
+          git worktree add --detach pr "${HEAD_SHA}"
 
       - name: Validate markdown, images, and placeholders
-        run: python3 .github/scripts/validate_posts.py
+        run: |
+          set -euo pipefail
+          target=.
+          if [ -d pr ]; then target=pr; fi
+          cd "$target"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/validate_posts.py"
