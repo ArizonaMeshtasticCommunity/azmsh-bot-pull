@@ -22,12 +22,12 @@ Credentials and Discord-only settings are stored in Redbot rather than committed
 
 | Variable | Used In |
 |----------|---------|
-| `{{METRO_PRESET}}` | `channels/getting-started/01-device-settings-and-roles.md` |
-| `{{METRO_FREQ_SLOT}}` | `channels/getting-started/01-device-settings-and-roles.md` |
-| `{{MQTT_SERVER}}` | `channels/getting-started/03-mqtt-settings.md` |
-| `{{MQTT_USER}}` | `channels/getting-started/03-mqtt-settings.md` |
-| `{{MQTT_PASS}}` | `channels/getting-started/03-mqtt-settings.md` |
-| `{{GRAFANA_PASS}}` | `channels/getting-started/06-community-links.md` |
+| `{{METRO_PRESET}}` | `channels/getting-started/01-modem-preset-and-frequency-slot.md` |
+| `{{METRO_FREQ_SLOT}}` | `channels/getting-started/01-modem-preset-and-frequency-slot.md` |
+| `{{GRAFANA_PASS}}` | `channels/getting-started/05-helpful-links.md` |
+| `{{MQTT_SERVER}}` | `channels/getting-started/06-mqtt-settings.md` |
+| `{{MQTT_USER}}` | `channels/getting-started/06-mqtt-settings.md` |
+| `{{MQTT_PASS}}` | `channels/getting-started/06-mqtt-settings.md` |
 
 ## Bot Setup Commands
 
